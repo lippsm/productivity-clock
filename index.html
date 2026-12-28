@@ -1,0 +1,103 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Productivity clock</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon-192.png">
+<meta name="theme-color" content="#0b6e6a">
+<meta name="claude:search" content="A productivity calculator for therapy staff. Enter treatment time and a target percentage to see the longest you can stay clocked in, and optionally the time to clock out by.">
+<style>
+  /* one column: the answer on top, inputs under it */
+  :root{--bg:#f3f6f6;--card:#fff;--ink:#132a2e;--muted:#526a6e;--line:#c9d6d7;--accent:#0b6e6a;--on:#fff;
+        --font:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+  @media (prefers-color-scheme:dark){:root:not([data-theme="light"]){color-scheme:dark;--bg:#0f1b1d;--card:#172729;--ink:#e6f1f0;--muted:#9db6b8;--line:#31484b;--accent:#5ccfc4;--on:#06201e}}
+  :root[data-theme="dark"]{color-scheme:dark;--bg:#0f1b1d;--card:#172729;--ink:#e6f1f0;--muted:#9db6b8;--line:#31484b;--accent:#5ccfc4;--on:#06201e}
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.4 var(--font)}
+  main{max-width:420px;margin:0 auto;padding:20px 16px;display:flex;flex-direction:column;gap:16px}
+  h1{font-size:1.15rem;margin:0}
+  .answer{background:var(--accent);color:var(--on);border-radius:16px;padding:20px;text-align:center;min-height:170px;display:flex;flex-direction:column;justify-content:center}
+  .answer p{margin:0}
+  #big{font-size:3rem;font-weight:700;font-variant-numeric:tabular-nums;line-height:1.15}
+  #out{font-size:1.25rem;font-weight:600;margin-top:8px}
+  form{display:flex;flex-direction:column;gap:14px}
+  fieldset{border:0;margin:0;padding:0;display:grid;grid-template-columns:1fr 1fr;gap:10px;min-width:0}
+  legend{font-weight:600;padding:0;margin-bottom:6px}
+  label{display:flex;flex-direction:column;gap:6px;font-weight:600}
+  small{font-weight:400;color:var(--muted)}
+  input{width:100%;font:inherit;font-size:1.25rem;padding:12px;border:1px solid var(--line);border-radius:10px;background:var(--card);color:var(--ink)}
+  input:focus-visible,button:focus-visible{outline:3px solid var(--accent);outline-offset:2px}
+  button{font:inherit;padding:12px;border:1px solid var(--line);border-radius:10px;background:transparent;color:var(--ink)}
+</style>
+</head>
+<body>
+<main>
+  <h1>Productivity clock</h1>
+  <div class="answer" aria-live="polite">
+    <p id="lead">Enter your treatment time</p>
+    <p id="big"></p>
+    <p id="out"></p>
+  </div>
+  <form id="f">
+    <fieldset>
+      <legend>Treatment time today</legend>
+      <label for="hrs">Hours
+        <input id="hrs" type="number" inputmode="numeric" min="0" step="1"></label>
+      <label for="mins">Minutes
+        <input id="mins" type="number" inputmode="numeric" min="0" step="1"></label>
+    </fieldset>
+    <label for="target">Productivity target (%)
+      <input id="target" type="number" inputmode="decimal" min="1" max="100" step="any" value="92"></label>
+    <label for="start">Clock-in time <small>Optional. Shows when to clock out.</small>
+      <input id="start" type="time"></label>
+    <label for="brk">Unpaid break (minutes) <small>Time you are clocked out, like lunch.</small>
+      <input id="brk" type="number" inputmode="numeric" min="0" step="1"></label>
+    <button type="button" id="clear">Start a new day</button>
+  </form>
+</main>
+<script>
+const $ = id => document.getElementById(id);
+const ids = ['hrs','mins','target','start','brk'];
+const KEY = 'productivity-clock';
+const today = () => new Date().toDateString();
+
+function maxClocked(mins, pct){ return Math.floor(mins * 100 / pct + 1e-9); }
+const dur = m => Math.floor(m/60) + 'h ' + String(m%60).padStart(2,'0') + 'm';
+
+function update(){
+  const mins = Number($('hrs').value) * 60 + Number($('mins').value), pct = Number($('target').value);
+  const brk = Math.max(0, Number($('brk').value) || 0);
+  let lead = 'Enter your treatment time', big = '', out = '';
+  if (!(pct > 0 && pct <= 100)) lead = 'Enter a target from 1 to 100';
+  else if (mins > 0) {
+    const max = maxClocked(mins, pct);
+    lead = 'Stay clocked in no longer than';
+    big = dur(max);
+    if ($('start').value) {
+      const [h,m] = $('start').value.split(':').map(Number);
+      const end = h*60 + m + max + brk;
+      const d = new Date(2000,0,1,0,end);
+      out = 'Clock out by ' + d.toLocaleTimeString([], {hour:'numeric', minute:'2-digit'}) + (end >= 1440 ? ' (next day)' : '');
+    }
+  }
+  $('lead').textContent = lead; $('big').textContent = big; $('out').textContent = out;
+}
+function save(){
+  try { localStorage.setItem(KEY, JSON.stringify({v: 2, day: today(), ...Object.fromEntries(ids.map(i => [i, $(i).value]))})); } catch {}
+}
+try {
+  const s = JSON.parse(localStorage.getItem(KEY));
+  if (s) {
+    if (s.v === 2 || s.target !== '85') $('target').value = s.target; $('brk').value = s.brk;
+    if (s.day === today()) { $('hrs').value = s.hrs || ''; $('mins').value = s.mins; $('start').value = s.start; }
+  }
+} catch {}
+$('f').addEventListener('input', () => { update(); save(); });
+$('f').addEventListener('submit', e => e.preventDefault());
+$('clear').addEventListener('click', () => { $('hrs').value = ''; $('mins').value = ''; $('start').value = ''; update(); save(); });
+update();
+</script>
+</body>
+</html>
